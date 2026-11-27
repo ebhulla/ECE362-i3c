@@ -883,8 +883,9 @@ void LCD_DrawString(u16 x,u16 y, u16 fc, u16 bg, const char *p, u8 size, u8 mode
     lcddev.select(1);
     while((*p<='~')&&(*p>=' '))
     {
-        if(x>(lcddev.width-1)||y>(lcddev.height-1))
-        return;
+        // was "return", which left CS low and made the next draw hang in tft_select
+        if(x + size/2 > lcddev.width || y > (lcddev.height-1))
+            break;
         _LCD_DrawChar(x,y,fc,bg,*p,size,mode);
         x+=size/2;
         p++;

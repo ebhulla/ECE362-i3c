@@ -1,22 +1,26 @@
 #ifndef UI_H
 #define UI_H
 
-#include "led/ws2812.h"
 #include <stdint.h>
-
-typedef enum { UI_PAGE_READINGS, 
-    UI_PAGE_THRESHOLDS, 
-    UI_PAGE_STATUS 
-} ui_page_t;
+#include <stdbool.h>
+#include "sensor_data.h"
 
 void ui_init(void);
-void ui_show_readings(float temp_c, float rh);
-void ui_show_sensor_error(void);
-void ui_show_alarm(const char *name, sensor_status_t status);
 
-void ui_show_light(uint16_t light_raw);          // raw ADC value
-void ui_show_status(const char *text, uint16_t color); // one-line system status
+// ---- monitor page ----
+void ui_draw_monitor(const settings_t *s);
+void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT]);
 
-void ui_set_page(ui_page_t page);
+// ---- ranges page (B in monitor mode) ----
+void ui_draw_thresholds(const settings_t *s);
 
-#endif 
+// ---- setup pages ----
+// step/total = which field, is_high = entering the high limit (else low),
+// def = value used if the user presses # with nothing typed
+void ui_draw_setup(int step, int total, channel_t ch, bool is_high, float def);
+// live "Now:" reading on the setup page
+void ui_setup_live(channel_t ch, float value, bool ok);
+void ui_setup_input(const char *input);
+void ui_setup_message(const char *msg, uint16_t color);   // NULL clears
+
+#endif

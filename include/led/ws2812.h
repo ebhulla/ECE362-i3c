@@ -4,29 +4,20 @@
 #include <stdbool.h>
 #include "hardware/pio.h"
 
-typedef enum { // LED 2, 3, 4, temp, humidity, light
-    SENSOR_NORMAL,
-    SENSOR_HIGH_WARNING,
-    SENSOR_LOW_WARNING,
-    SENSOR_HIGH_ALARM,
-    SENSOR_LOW_ALARM,
-    SENSOR_ERROR
-} sensor_status_t;
+// what the whole strip is showing
+typedef enum {
+    LED_MODE_OFF,
+    LED_MODE_SETUP,    // solid dim blue
+    LED_MODE_NORMAL,   // slow green breathing   (everything in range)
+    LED_MODE_HIGH,     // fast red breathing     (something above range)
+    LED_MODE_LOW,      // fast yellow breathing  (something below range)
+    LED_MODE_ERROR     // solid purple           (a sensor isn't answering)
+} led_mode_t;
 
-typedef enum { // LED 1 system
-    SYSTEM_OPERATIONAL,
-    SYSTEM_ERROR
-} system_status_t;
+// grabs a free PIO state machine and starts a 50 fps timer that
+// redraws the strip, so breathing stays smooth even while main is busy
+bool ws2812_init(uint data_pin);
 
-typedef struct {
-    system_status_t system;
-    sensor_status_t temperature;
-    sensor_status_t humidity;
-    sensor_status_t light;
-} ws2812_status_t;
-
-bool ws2812_init(PIO pio, uint sm, uint data_pin); // pio state machine and data
-void ws2812_set_status(const ws2812_status_t *status);
-void ws2812_update(void);
+void ws2812_set_mode(led_mode_t mode);
 
 #endif

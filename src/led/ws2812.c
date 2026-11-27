@@ -1,166 +1,100 @@
+#include <math.h>
 #include "led/ws2812.h"
+#include "config.h"
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "hardware/pio.h"
 #include "ws2812.pio.h"
 
 #define WS_BITRATE 800000
-#define WS_LEDCOUNT 4
-#define FLASH_INTERVAL 500000
-#define RESET_INTERVAL 100
-// brightness
-#define GREEN_LEVEL 50
-#define RED_LEVEL 50
-#define BLUE_LEVEL 50
-#define AMBER_RED_LEVEL 50
-#define AMBER_GREEN_LEVEL 50
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 typedef struct {
-    uint8_t r;
-    uint8_t g;
-    uint8_t b;
+    uint8_t r, g, b;   // color at full scale, gets scaled by brightness
 } rgb_t;
 
-#define COLOR_OFF ((rgb_t){0, 0, 0})
-#define COLOR_GREEN ((rgb_t){0, GREEN_LEVEL, 0})
-#define COLOR_RED ((rgb_t){RED_LEVEL, 0, 0})
-#define COLOR_BLUE ((rgb_t){0, 0, BLUE_LEVEL})
-#define COLOR_AMBER ((rgb_t){AMBER_RED_LEVEL, AMBER_GREEN_LEVEL, 0})
+static const rgb_t C_GREEN  = {   0, 255,   0 };
+static const rgb_t C_RED    = { 255,   0,   0 };
+static const rgb_t C_YELLOW = { 255, 140,   0 };
+static const rgb_t C_BLUE   = {   0,   0, 255 };
+static const rgb_t C_PURPLE = { 140,   0, 255 };
+static const rgb_t C_OFF    = {   0,   0,   0 };
 
-static PIO led_pio;
+static PIO  led_pio;
 static uint led_sm;
-static bool initialized = 0;
-static bool frame_dirty = 0;
+static bool initialized = false;
+static volatile led_mode_t cur_mode = LED_MODE_OFF;
+static repeating_timer_t frame_timer;
 
-static ws2812_status_t current_status = {
-    .system = SYSTEM_OPERATIONAL,
-    .temperature = SENSOR_NORMAL,
-    .humidity = SENSOR_NORMAL,
-    .light = SENSOR_NORMAL
-};
-
-static bool blink_on = 0;
-static uint64_t last_toggle_us = 0;
-
-static rgb_t get_sensor_color(sensor_status_t status, bool flash_state);
-
-// helper functions
-
-static bool sensor_has_alarm(sensor_status_t status) {
-    return (status == SENSOR_HIGH_ALARM || status == SENSOR_LOW_ALARM);
+// WS2812 wants GRB, MSB first. PIO shifts out the top 24 bits of the word
+static inline void put_pixel(uint8_t r, uint8_t g, uint8_t b) {
+    uint32_t grb = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
+    pio_sm_put_blocking(led_pio, led_sm, grb << 8u);
 }
 
-static bool any_sensor_alarm(void) {
-    return sensor_has_alarm(current_status.temperature) || sensor_has_alarm(current_status.humidity) || sensor_has_alarm(current_status.light);
+// 0..1 breathing curve. cosine for a smooth in/out, squared so it
+// looks even to the eye (LEDs look brighter than they are at low levels)
+static float breath(uint32_t period_ms) {
+    uint32_t ms = (uint32_t)(time_us_64() / 1000) % period_ms;
+    float s = 0.5f - 0.5f * cosf(2.0f * (float)M_PI * (float)ms / (float)period_ms);
+    return s * s;
 }
 
-static bool any_sensor_error(void) {
-    return current_status.temperature == SENSOR_ERROR || current_status.humidity == SENSOR_ERROR || current_status.light == SENSOR_ERROR;
-}
+static void render_frame(void) {
+    rgb_t    color;
+    uint32_t period = 0;     // 0 = solid, no breathing
+    uint8_t  level  = LED_MAX_BRIGHTNESS;
 
-// pio for pixel output
-static inline void put_pixel(PIO pio, uint sm, uint32_t pixel_grb) {
-    // need to shift by 8 because we have 24 bits of data but have to push in 32 bits
-    for (int i = 0; i <= 4; i++)
-    {
-        pio_sm_put_blocking(pio, sm, pixel_grb << 8u);
-    }
-}
-
-static void transmit_frame(void) {
-    rgb_t pixels[WS_LEDCOUNT];
-    // led 1 sys status
-    if (current_status.system == SYSTEM_ERROR || any_sensor_error()) {
-        pixels[0] = COLOR_AMBER;
-    } else {
-        pixels[0] = COLOR_GREEN;
+    switch (cur_mode) {
+        case LED_MODE_NORMAL: color = C_GREEN;  period = BREATH_NORMAL_MS; break;
+        case LED_MODE_HIGH:   color = C_RED;    period = BREATH_ALERT_MS;  break;
+        case LED_MODE_LOW:    color = C_YELLOW; period = BREATH_ALERT_MS;  break;
+        case LED_MODE_SETUP:  color = C_BLUE;   level = LED_MAX_BRIGHTNESS / 3; break;
+        case LED_MODE_ERROR:  color = C_PURPLE; level = LED_MAX_BRIGHTNESS / 2; break;
+        default:              color = C_OFF;    break;
     }
 
-    // led 2-4 temp, humidity, light
-    pixels[1] = get_sensor_color(current_status.temperature, blink_on);
-    pixels[2] = get_sensor_color(current_status.humidity, blink_on);
-    pixels[3] = get_sensor_color(current_status.light, blink_on);
-
-    for (int i = 0; i < WS_LEDCOUNT; i++) {
-        put_pixel(led_pio, led_sm, (pixels[i].r << 16) | (pixels[i].g << 8) | pixels[i].b);
+    if (period) {
+        level = LED_MIN_BRIGHTNESS +
+                (uint8_t)((LED_MAX_BRIGHTNESS - LED_MIN_BRIGHTNESS) * breath(period));
     }
 
-    sleep_us(RESET_INTERVAL);
+    uint8_t r = (uint8_t)((color.r * level) / 255);
+    uint8_t g = (uint8_t)((color.g * level) / 255);
+    uint8_t b = (uint8_t)((color.b * level) / 255);
+
+    for (int i = 0; i < LED_COUNT; i++) {
+        put_pixel(r, g, b);
+    }
+    // the gap until the next frame (20 ms) is way longer than the 50 us latch
 }
 
-// color mapping
-static rgb_t get_sensor_color(sensor_status_t status, bool flash_state) {
-    switch (status) {
-        case SENSOR_NORMAL:
-            return COLOR_GREEN;
-
-        case SENSOR_LOW_WARNING:
-            return COLOR_BLUE;
-        
-        case SENSOR_HIGH_WARNING:
-            return COLOR_RED;
-        
-        case SENSOR_LOW_ALARM:
-            return flash_state ? COLOR_BLUE : COLOR_OFF;
-
-        case SENSOR_HIGH_ALARM:
-            return flash_state ? COLOR_RED : COLOR_OFF;
-
-        case SENSOR_ERROR:
-            return COLOR_AMBER;
-        
-        default:
-            return COLOR_OFF;
-    }
-}
-
-// led interactions
-bool ws2812_init(PIO pio, uint sm, uint data_pin) {
-    if (initialized) {
-        return false;
-    }
-
-    led_pio = pio;
-    led_sm = sm;
-
-    ws2812_program_init(led_pio, led_sm, pio_add_program(led_pio, &ws2812_program), data_pin, WS_BITRATE, false);
-
-    initialized = true;
+// runs every LED_FRAME_MS in timer IRQ context
+static bool frame_cb(repeating_timer_t *t) {
+    (void)t;
+    render_frame();
     return true;
 }
 
-void ws2812_set_status(const ws2812_status_t *status) {
-    current_status = *status;
-    frame_dirty = true;
+bool ws2812_init(uint data_pin) {
+    if (initialized) {
+        return false;
+    }
+    uint offset;
+    if (!pio_claim_free_sm_and_add_program_for_gpio_range(&ws2812_program, &led_pio, &led_sm,
+                                                          &offset, data_pin, 1, true)) {
+        return false;
+    }
+    ws2812_program_init(led_pio, led_sm, offset, data_pin, WS_BITRATE, false);
+    initialized = true;
+
+    add_repeating_timer_ms(-LED_FRAME_MS, frame_cb, NULL, &frame_timer);
+    return true;
 }
 
-void ws2812_update(void) {
-    if (!initialized) {
-        return;
-    }
-    if (any_sensor_alarm()) {
-        uint64_t now_us = time_us_64();
-        if (now_us - last_toggle_us >= FLASH_INTERVAL) {
-            blink_on != blink_on;
-            last_toggle_us = now_us;
-        }
-        else {
-            blink_on = false;
-        }
-    }
-    put_pixel(led_pio, led_sm, (pixels[i].r << 16) | (pixels[i].g << 8) | pixels[i].b);
-    // led2 temp
-    put_pixel(led_pio, led_sm, (pixels[i].r << 16) | (pixels[i].g << 8) | pixels[i].b);
-    // led3 humidity
-    put_pixel(led_pio, led_sm, (pixels[i].r << 16) | (pixels[i].g << 8) | pixels[i].b);
-    // led4 light
-    put_pixel(led_pio, led_sm, (pixels[i].r << 16) | (pixels[i].g << 8) | pixels[i].b);
-
-    while (!pio_sm_is_tx_fifo_empty(led_pio, led_sm)) {
-        tight_loop_contents();
-    }
-
-    sleep_us(100);
-
-// highkey idk how to do ts um
+void ws2812_set_mode(led_mode_t mode) {
+    cur_mode = mode;
 }

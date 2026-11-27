@@ -53,23 +53,23 @@ do_zero:
 ; create the SDK
 % c-sdk {
 #include "hardware/clocks.h"
-; pio is the instance, sm is choosing the state machine, offset is where program is loaded in 5bit address space
-; pin is GPIO pin, freq is baud rate, rgbw is true if the strip also has white
+// pio is the instance, sm is choosing the state machine, offset is where program is loaded in 5bit address space
+// pin is GPIO pin, freq is baud rate, rgbw is true if the strip also has white
 static inline void ws2812_program_init(PIO pio, uint sm, uint offset, uint pin, float freq, bool rgbw) {
 
-    pio_gpio_init(pio, pin); ; configure pin to be used for GPIO
-    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, true); ;sets the pin to be an output
+    pio_gpio_init(pio, pin); // configure pin to be used for GPIO
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, true); //sets the pin to be an output
 
-    pio_sm_config c = ws2812_program_get_default_config(offset); ;get the default configuration using generated program from PIO
-    sm_config_set_sideset_pins(&c, pin); ;make it so that the side set writes to the pin we are using
-    sm_config_set_out_shift(&c, false, true, rgbw ? 32 : 24); want it to shift out MSB first
+    pio_sm_config c = ws2812_program_get_default_config(offset); //get the default configuration using generated program from PIO
+    sm_config_set_sideset_pins(&c, pin); //make it so that the side set writes to the pin we are using
+    sm_config_set_out_shift(&c, false, true, rgbw ? 32 : 24); //want it to shift out MSB first
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX); 
 
-    int cycles_per_bit = ws2812_T1 + ws2812_T2 + ws2812_T3; ;total number of execution cycles based on T1, T2, and T3
-    float div = clock_get_hz(clk_sys) / (freq * cycles_per_bit); ;slow down the clock of the state machine to get the right bit rate
-    sm_config_set_clkdiv(&c, div); ;actually slow it down
+    int cycles_per_bit = ws2812_T1 + ws2812_T2 + ws2812_T3; //total number of execution cycles based on T1, T2, and T3
+    float div = clock_get_hz(clk_sys) / (freq * cycles_per_bit); //slow down the clock of the state machine to get the right bit rate
+    sm_config_set_clkdiv(&c, div); //actually slow it down
 
-    pio_sm_init(pio, sm, offset, &c); ;load into state machine and go to start address which is at offset
-    pio_sm_set_enabled(pio, sm, true); ;make it go
+    pio_sm_init(pio, sm, offset, &c); //load into state machine and go to start address which is at offset
+    pio_sm_set_enabled(pio, sm, true); //make it go
 }
 %}
