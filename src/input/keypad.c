@@ -1,11 +1,3 @@
-// keypad.c - scans the 4x4 keypad
-//
-// Same idea as ECE 362 lab 3 (timers): drive one column high at a time,
-// read the 4 rows, and the keymap string turns (column, row) into a key.
-//   https://github.com/ece362-purdue/proton-labs/tree/main/lab3-timers
-// The repeating timer comes from the pico-examples hello_timer example:
-//   https://github.com/raspberrypi/pico-examples/blob/master/timer/hello_timer/hello_timer.c
-
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
 #include "input/keypad.h"
@@ -13,13 +5,13 @@
 #include "pins.h"
 
 // index = col*4 + row, same keymap as lab 3
-//   col 0 = GP6 (A B C D column) ... col 3 = GP9 (1 4 7 * column)
-//   row 0 = GP2 (bottom row)     ... row 3 = GP5 (top row)
+// col 0 = GP6 (A B C D column) ... col 3 = GP9 (1 4 7 * column)
+// row 0 = GP2 (bottom row)     ... row 3 = GP5 (top row)
 static const char keymap[17] = "DCBA#9630852*741";
 
-#define SCAN_PERIOD_MS 5      // each column gets 5 ms, whole keypad every 20 ms
+#define SCAN_PERIOD_MS 5 // each column gets 5 ms, whole keypad every 20 ms
 
-static volatile bool pressed[16];   // is each key down right now?
+static volatile bool pressed[16]; // is each key down right now?
 static int current_col = 0;
 static repeating_timer_t scan_timer;
 

@@ -1,14 +1,3 @@
-// sd_logger.c - writes the readings to DATA.CSV on the SD card
-//
-// Uses ChaN's FatFs library (lib/FatFs). The functions used here are all from
-// the FatFs docs: http://elm-chan.org/fsw/ff/
-//   f_mount  http://elm-chan.org/fsw/ff/doc/mount.html
-//   f_open   http://elm-chan.org/fsw/ff/doc/open.html
-//   f_lseek  http://elm-chan.org/fsw/ff/doc/lseek.html  (seek to the end = append)
-//   f_write  http://elm-chan.org/fsw/ff/doc/write.html
-//   f_sync   http://elm-chan.org/fsw/ff/doc/sync.html
-// Started from our teammate's version of this file.
-
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -17,10 +6,10 @@
 
 #define LOG_FILE_NAME "DATA.CSV"
 
-static FATFS    filesystem;
-static FIL      log_file;
-static bool     mounted = false;
-static bool     file_opened = false;
+static FATFS filesystem;
+static FIL log_file;
+static bool mounted = false;
+static bool file_opened = false;
 static uint32_t rows = 0;
 
 static bool write_string(const char *text) {
@@ -31,7 +20,7 @@ static bool write_string(const char *text) {
 }
 
 bool sd_logger_init(void) {
-    sd_logger_close();      // start clean in case this is a retry
+    sd_logger_close();// start clean in case this is a retry
     rows = 0;
 
     if (f_mount(&filesystem, "", 1) != FR_OK) {
@@ -106,13 +95,13 @@ bool sd_logger_sync(void) {
 bool sd_logger_close(void) {
     bool ok = true;
     if (file_opened) {
-        if (f_close(&log_file) != FR_OK) {   // f_close syncs too
+        if (f_close(&log_file) != FR_OK) {// f_close syncs too
             ok = false;
         }
         file_opened = false;
     }
     if (mounted) {
-        f_mount(NULL, "", 0);   // unmount
+        f_mount(NULL, "", 0);// unmount
         mounted = false;
     }
     return ok;

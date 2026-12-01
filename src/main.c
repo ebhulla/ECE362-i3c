@@ -1,16 +1,3 @@
-// main.c - ECE 362 final project: environment monitor
-//
-// Reads temperature + humidity (SHT40) and light (BH1750) once a second,
-// compares them to ranges the user types in on the keypad, shows everything
-// on the TFT, breathes the LED strip green / red / yellow, and logs to the SD card.
-//
-// Pico SDK reference (I2C, SPI, PIO, timers, GPIO):
-//   https://www.raspberrypi.com/documentation/pico-sdk/
-// RP2350 datasheet (pin functions):
-//   https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf
-// Course labs this builds on:
-//   https://github.com/ece362-purdue/proton-labs
-//
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,21 +29,21 @@ typedef enum { MODE_SETUP, MODE_MONITOR } app_mode_t;
 typedef enum { PAGE_READINGS, PAGE_RANGES } page_t;
 
 static settings_t settings;
-static settings_t edit;                 // working copy while in setup
+static settings_t edit;// working copy while in setup
 static readings_t readings;
 static sensor_status_t status[CH_COUNT] = { SENSOR_IDLE, SENSOR_IDLE, SENSOR_IDLE };
 
 static app_mode_t mode;
 static page_t page;
 
-static avg_t avg[CH_COUNT];             // last AVG_WINDOW readings per channel (monitor mode only)
+static avg_t avg[CH_COUNT];// last AVG_WINDOW readings per channel (monitor mode only)
 
 // ---------------- setup state ----------------
 
-#define SETUP_FIELDS (CH_COUNT * 2)     // low + high for each channel
-#define INPUT_MAX    7
+#define SETUP_FIELDS (CH_COUNT * 2)// low + high for each channel
+#define INPUT_MAX 7
 
-static int  field;                      // 0..5
+static int  field; // 0..5
 static char input[INPUT_MAX + 1];
 static int  input_len;
 
@@ -78,8 +65,8 @@ static const char *validate(int f, float v) {
     channel_t ch = field_ch(f);
 
     switch (ch) {
-        case CH_TEMP:  if (v < -40.0f || v > 125.0f) return "range is -40 to 125"; break;
-        case CH_RH:    if (v < 0.0f   || v > 100.0f) return "range is 0 to 100";   break;
+        case CH_TEMP: if (v < -40.0f || v > 125.0f) return "range is -40 to 125"; break;
+        case CH_RH: if (v < 0.0f   || v > 100.0f) return "range is 0 to 100";   break;
         case CH_LIGHT: if (v < 0.0f   || v > 65535.0f) return "range is 0 to 65535"; break;
         default: break;
     }
@@ -112,7 +99,7 @@ static void sd_show_status(void);
 static void sd_flush(void);
 
 static void enter_setup(void) {
-    sd_flush();                         // make sure logged rows are on the card
+    sd_flush();// make sure logged rows are on the card
     mode = MODE_SETUP;
     edit = settings;
     field = 0;
@@ -125,7 +112,7 @@ static void enter_monitor(void) {
     page = PAGE_READINGS;
     for (int ch = 0; ch < CH_COUNT; ch++) {
         status[ch] = SENSOR_NORMAL;
-        avg_reset(&avg[ch]);            // averages start fresh after setup
+        avg_reset(&avg[ch]);// averages start fresh after setup
     }
     ui_draw_monitor(&settings);
     sd_show_status();
@@ -147,9 +134,9 @@ static void setup_key(char k) {
     } else if (k == '#') {
         float v;
         if (input_len > 0) {
-            v = strtof(input, NULL);         // what they typed
+            v = strtof(input, NULL);// what they typed
         } else {
-            v = *field_ptr(&edit, field);    // nothing typed = keep the value shown
+            v = *field_ptr(&edit, field);// nothing typed = keep the value shown
         }
         const char *err = validate(field, v);
         if (err) {
@@ -173,10 +160,10 @@ static void setup_key(char k) {
         }
         return;
     } else if (k == 'A') {
-        enter_monitor();                // skip, keep the old ranges
+        enter_monitor();// skip, keep the old ranges
         return;
     } else {
-        return;                         // B, D do nothing in setup
+        return;// B, D do nothing in setup
     }
     ui_setup_message(NULL, BLACK);
     ui_setup_input(input);
@@ -215,7 +202,7 @@ static void read_sensors(void) {
             status[ch] = evaluate_channel(ch, readings.value[ch], readings.ok[ch],
                                           &settings.r[ch], status[ch]);
             if (readings.ok[ch]) {
-                avg_push(&avg[ch], readings.value[ch]);   // only good readings count
+                avg_push(&avg[ch], readings.value[ch]);// only good readings count
             }
         }
     }
@@ -253,10 +240,10 @@ static absolute_time_t sd_retry_at;
 
 static const char *status_str(sensor_status_t s) {
     switch (s) {
-        case SENSOR_HIGH:  return "HIGH";
-        case SENSOR_LOW:   return "LOW";
+        case SENSOR_HIGH: return "HIGH";
+        case SENSOR_LOW: return "LOW";
         case SENSOR_ERROR: return "ERR";
-        default:           return "OK";
+        default: return "OK";
     }
 }
 
@@ -296,16 +283,16 @@ static void sd_log_reading(void) {
         if (!sd_ok) return;
     }
     sensor_log_record_t rec = {
-        .timestamp_ms    = to_ms_since_boot(get_absolute_time()),
-        .temp            = readings.value[CH_TEMP],
-        .humidity        = readings.value[CH_RH],
-        .light           = readings.value[CH_LIGHT],
-        .avg_temp        = avg_value(&avg[CH_TEMP]),
-        .avg_humidity    = avg_value(&avg[CH_RH]),
-        .avg_light       = avg_value(&avg[CH_LIGHT]),
-        .temp_status     = status_str(status[CH_TEMP]),
+        .timestamp_ms = to_ms_since_boot(get_absolute_time()),
+        .temp = readings.value[CH_TEMP],
+        .humidity = readings.value[CH_RH],
+        .light = readings.value[CH_LIGHT],
+        .avg_temp = avg_value(&avg[CH_TEMP]),
+        .avg_humidity = avg_value(&avg[CH_RH]),
+        .avg_light = avg_value(&avg[CH_LIGHT]),
+        .temp_status = status_str(status[CH_TEMP]),
         .humidity_status = status_str(status[CH_RH]),
-        .light_status    = status_str(status[CH_LIGHT]),
+        .light_status = status_str(status[CH_LIGHT]),
     };
     if (!sd_logger_log(&rec)) {
         sd_fail("write");
@@ -347,11 +334,11 @@ int main(void) {
     if (!bh1750_ready) printf("bh1750 init failed (check wiring / address)\n");
     if (!ws2812_init(WS2812_PIN)) printf("ws2812 init failed (no free PIO SM?)\n");
     keypad_init();
-    sd_try_init();                      // fine if there's no card, it retries later
+    sd_try_init(); // fine if there's no card, it retries later
     if (!sd_ok) printf("sd: no card at boot, will retry every %d s\n", SD_RETRY_MS / 1000);
 
     settings_load_defaults(&settings);
-    read_sensors();                     // so the first setup screen has a "Now:" value
+    read_sensors(); // so the first setup screen has a "Now:" value
     enter_setup();
 
     absolute_time_t next_read = make_timeout_time_ms(SENSOR_PERIOD_MS);
@@ -361,7 +348,7 @@ int main(void) {
         if (k) {
             printf("key %c\n", k);
             if (mode == MODE_SETUP) setup_key(k);
-            else                    monitor_key(k);
+            else monitor_key(k);
         }
 
         if (absolute_time_diff_us(get_absolute_time(), next_read) <= 0) {
@@ -379,7 +366,7 @@ int main(void) {
             }
         }
 
-        ws2812_set_mode(pick_led_mode());   // the LED timer does the actual drawing
+        ws2812_set_mode(pick_led_mode()); // the LED timer does the actual drawing
         sleep_ms(5);
     }
 }

@@ -1,10 +1,3 @@
-// ui.c - all the TFT screens: setup, monitor (readings + averages), ranges
-//
-// Drawing uses the course's LCD driver (lcd.c), from the Proton TFT project:
-//   https://github.com/ece362-purdue/proton-labs/tree/main/project-lcd
-// which is adapted from the lcdwiki examples for our display (MSP2202, ILI9341):
-//   https://www.lcdwiki.com/2.2inch_SPI_Module_ILI9341_SKU:MSP2202
-
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -12,17 +5,17 @@
 #include "display/lcd.h"
 
 // screen is 240 x 320 portrait. size 16 font = 8 px wide -> 30 chars per row
-#define SCR_W        240
+#define SCR_W 240
 
-#define ROW_TITLE    10
-#define ROW_CH0      44
-#define CH_SPACING   50       // per channel: value (16pt), average (12pt), range (12pt)
-#define ROW_SD       280
-#define ROW_BANNER   196
-#define BANNER_H     76
-#define ROW_HINT     300
+#define ROW_TITLE 10
+#define ROW_CH0 44
+#define CH_SPACING 50 // per channel: value (16pt), average (12pt), range (12pt)
+#define ROW_SD 280
+#define ROW_BANNER 196
+#define BANNER_H 76
+#define ROW_HINT 300
 
-#define DARKGREEN    0x03E0
+#define DARKGREEN 0x03E0
 
 static const char *const ch_label[CH_COUNT] = { "Temp: ", "RH:   ", "Light:" };
 

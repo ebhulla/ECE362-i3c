@@ -22,11 +22,6 @@ void settings_load_defaults(settings_t *s) {
     }
 }
 
-// Is the reading OK, HIGH or LOW?
-// Hysteresis: once something is out of range it has to come back inside
-// the range by a little bit before we call it OK again. Otherwise a value
-// sitting right on the limit would make the LEDs flip back and forth.
-// (same idea as a thermostat: https://en.wikipedia.org/wiki/Hysteresis)
 sensor_status_t evaluate_channel(channel_t ch, float value, bool ok,
                                  const range_t *r, sensor_status_t prev) {
     if (!ok) {
@@ -53,8 +48,7 @@ sensor_status_t evaluate_channel(channel_t ch, float value, bool ok,
 }
 
 // ---------------- average of the last AVG_WINDOW readings ----------------
-// Circular buffer (https://en.wikipedia.org/wiki/Circular_buffer): when it's
-// full, each new reading overwrites the oldest one, like a queue.
+
 
 void avg_reset(avg_t *a) {
     a->count = 0;
@@ -65,7 +59,7 @@ void avg_push(avg_t *a, float value) {
     a->buf[a->next] = value;
     a->next++;
     if (a->next == AVG_WINDOW) {
-        a->next = 0;          // wrap around
+        a->next = 0; // wrap around
     }
     if (a->count < AVG_WINDOW) {
         a->count++;
