@@ -27,7 +27,7 @@ static bool banner_valid = false;
 // value as text, no padding. temp/RH get 1 decimal, light is whole lux
 static void fmtv(char *buf, size_t n, channel_t ch, float v) {
     if (ch == CH_LIGHT) snprintf(buf, n, "%.0f", v);
-    else                snprintf(buf, n, "%.1f", v);
+    else snprintf(buf, n, "%.1f", v);
 }
 
 static void draw_title(const char *t) {
@@ -42,19 +42,19 @@ static void draw_hint(const char *h) {
 
 static uint16_t status_color(sensor_status_t s) {
     switch (s) {
-        case SENSOR_HIGH:  return RED;
-        case SENSOR_LOW:   return YELLOW;
+        case SENSOR_HIGH: return RED;
+        case SENSOR_LOW: return YELLOW;
         case SENSOR_ERROR: return MAGENTA;
-        default:           return GREEN;
+        default: return GREEN;
     }
 }
 
 static const char *status_text(sensor_status_t s) {
     switch (s) {
-        case SENSOR_HIGH:  return "HIGH";
-        case SENSOR_LOW:   return "LOW";
+        case SENSOR_HIGH: return "HIGH";
+        case SENSOR_LOW: return "LOW";
         case SENSOR_ERROR: return "ERR";
-        default:           return "OK";
+        default: return "OK";
     }
 }
 
@@ -89,8 +89,7 @@ void ui_draw_monitor(const settings_t *s) {
     draw_hint("A: setup    B: ranges");
 }
 
-void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT],
-                       const avg_t avg[CH_COUNT]) {
+void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT], const avg_t avg[CH_COUNT]) {
     char line[40], v[12];
 
     // readings, padded so old digits get overwritten
@@ -107,8 +106,7 @@ void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT],
         // average of the last AVG_WINDOW readings, with how many it has so far
         if (avg[ch].count > 0) {
             fmtv(v, sizeof v, ch, avg_value(&avg[ch]));
-            snprintf(line, sizeof line, "avg of last %d: %s %s (%d/%d)      ",
-                     AVG_WINDOW, v, channel_unit[ch], avg[ch].count, AVG_WINDOW);
+            snprintf(line, sizeof line, "avg of last %d: %s %s (%d/%d)      ", AVG_WINDOW, v, channel_unit[ch], avg[ch].count, AVG_WINDOW);
         } else {
             snprintf(line, sizeof line, "avg of last %d: --              ", AVG_WINDOW);
         }
@@ -141,7 +139,7 @@ void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT],
     }
     uint16_t fg = WHITE;
     if (bg == YELLOW) {
-        fg = BLACK;     // white text is hard to read on yellow
+        fg = BLACK; // white text is hard to read on yellow
     }
 
     LCD_DrawFillRectangle(0, ROW_BANNER, SCR_W - 1, ROW_BANNER + BANNER_H, bg);
@@ -154,8 +152,8 @@ void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT],
     int y = ROW_BANNER + 6;
     for (int ch = 0; ch < CH_COUNT; ch++) {
         const char *msg = NULL;
-        if (st[ch] == SENSOR_HIGH)       msg = "ABOVE range!";
-        else if (st[ch] == SENSOR_LOW)   msg = "BELOW range!";
+        if (st[ch] == SENSOR_HIGH) msg = "ABOVE range!";
+        else if (st[ch] == SENSOR_LOW) msg = "BELOW range!";
         else if (st[ch] == SENSOR_ERROR) msg = "sensor error";
         if (!msg) continue;
         snprintf(line, sizeof line, "%s %s", channel_long[ch], msg);
@@ -180,22 +178,22 @@ void ui_draw_thresholds(const settings_t *s) {
         LCD_DrawString(10, y + 20, GRAY, BLACK, line, 16, 0);
     }
 
-    LCD_DrawString(10, ROW_BANNER,      GREEN,  BLACK, "Slow green  = in range", 16, 0);
-    LCD_DrawString(10, ROW_BANNER + 22, RED,    BLACK, "Fast red    = above",    16, 0);
-    LCD_DrawString(10, ROW_BANNER + 44, YELLOW, BLACK, "Fast yellow = below",    16, 0);
+    LCD_DrawString(10, ROW_BANNER, GREEN, BLACK, "Slow green  = in range", 16, 0);
+    LCD_DrawString(10, ROW_BANNER + 22, RED, BLACK, "Fast red    = above", 16, 0);
+    LCD_DrawString(10, ROW_BANNER + 44, YELLOW, BLACK, "Fast yellow = below", 16, 0);
     draw_hint("B: back    A: setup");
 }
 
 // ---------------- setup pages ----------------
 
-#define ROW_S_NAME     44
-#define ROW_S_SUGGEST  68
-#define ROW_S_NOW      92
-#define ROW_S_PROMPT  122
-#define ROW_INPUT     144
-#define INPUT_H        30
-#define ROW_S_MSG     182
-#define ROW_S_KEYS    210
+#define ROW_S_NAME 44
+#define ROW_S_SUGGEST 68
+#define ROW_S_NOW 92
+#define ROW_S_PROMPT 122
+#define ROW_INPUT 144
+#define INPUT_H 30
+#define ROW_S_MSG 182
+#define ROW_S_KEYS 210
 
 void ui_draw_setup(int step, int total, channel_t ch, bool is_high, float def) {
     char line[40], lo[12], hi[12], d[12];

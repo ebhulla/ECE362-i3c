@@ -10,7 +10,7 @@
 
 #define PI 3.14159265f
 
-static PIO  led_pio;
+static PIO led_pio;
 static uint led_sm;
 static bool initialized = false;
 static volatile led_mode_t current_mode = LED_MODE_OFF;

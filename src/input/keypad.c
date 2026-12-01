@@ -6,7 +6,7 @@
 
 // index = col*4 + row, same keymap as lab 3
 // col 0 = GP6 (A B C D column) ... col 3 = GP9 (1 4 7 * column)
-// row 0 = GP2 (bottom row)     ... row 3 = GP5 (top row)
+// row 0 = GP2 (bottom row) ... row 3 = GP5 (top row)
 static const char keymap[17] = "DCBA#9630852*741";
 
 #define SCAN_PERIOD_MS 5 // each column gets 5 ms, whole keypad every 20 ms
@@ -83,5 +83,5 @@ char keypad_get_press(void) {
             return (char)(event & 0xFF);
         }
     }
-    return 0;   // nothing pressed
+    return 0; // nothing pressed
 }
