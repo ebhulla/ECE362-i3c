@@ -45,8 +45,7 @@ bool sd_logger_init(void) {
 
     if (f_size(&log_file) == 0) {
         // brand new file: write the column names first
-        const char *header = "time_ms,temp_c,rh_pct,light_lx,avg5_temp_c,avg5_rh_pct,avg5_light_lx,"
-                             "temp_status,rh_status,light_status\r\n";
+        const char *header = "time_ms,temp_c,rh_pct,light_lx,avg5_temp_c,avg5_rh_pct,avg5_light_lx,temp_status,rh_status,light_status\r\n";
         if (!write_string(header) || f_sync(&log_file) != FR_OK) {
             sd_logger_close();
             return false;
@@ -69,13 +68,9 @@ bool sd_logger_log(const sensor_log_record_t *r) {
     }
 
     char line[160];
-    int length = snprintf(line, sizeof(line), "%lu,%.2f,%.2f,%.0f,%.2f,%.2f,%.0f,%s,%s,%s\r\n",
-                          (unsigned long)r->timestamp_ms,
-                          r->temp, r->humidity, r->light,
-                          r->avg_temp, r->avg_humidity, r->avg_light,
-                          r->temp_status, r->humidity_status, r->light_status);
+    int length = snprintf(line, sizeof(line), "%lu,%.2f,%.2f,%.0f,%.2f,%.2f,%.0f,%s,%s,%s\r\n", (unsigned long)r->timestamp_ms, r->temp, r->humidity, r->light, r->avg_temp, r->avg_humidity, r->avg_light, r->temp_status, r->humidity_status, r->light_status);
     if (length < 0 || length >= (int)sizeof(line)) {
-        return false;   // line didn't fit
+        return false; // line didn't fit
     }
     if (!write_string(line)) {
         return false;
