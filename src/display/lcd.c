@@ -573,6 +573,7 @@ void LCD_DrawFillTriangle(u16 x0,u16 y0, u16 x1,u16 y1, u16 x2,u16 y2, u16 c)
             b = x2;
     }
         _LCD_Fill(a,y0,b,y0,c);
+    lcddev.select(0);   // release CS before the early return, or the next draw hangs
     return;
     }
     dx01 = x1 - x0;

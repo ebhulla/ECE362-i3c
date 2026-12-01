@@ -1,3 +1,10 @@
+// ui.c - all the TFT screens: setup, monitor (readings + averages), ranges
+//
+// Drawing uses the course's LCD driver (lcd.c), from the Proton TFT project:
+//   https://github.com/ece362-purdue/proton-labs/tree/main/project-lcd
+// which is adapted from the lcdwiki examples for our display (MSP2202, ILI9341):
+//   https://www.lcdwiki.com/2.2inch_SPI_Module_ILI9341_SKU:MSP2202
+
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -8,8 +15,9 @@
 #define SCR_W        240
 
 #define ROW_TITLE    10
-#define ROW_CH0      48
-#define CH_SPACING   48
+#define ROW_CH0      44
+#define CH_SPACING   50       // per channel: value (16pt), average (12pt), range (12pt)
+#define ROW_SD       280
 #define ROW_BANNER   196
 #define BANNER_H     76
 #define ROW_HINT     300
@@ -80,14 +88,16 @@ void ui_draw_monitor(const settings_t *s) {
         fmtv(lo, sizeof lo, ch, s->r[ch].low);
         fmtv(hi, sizeof hi, ch, s->r[ch].high);
         snprintf(line, sizeof line, "range %s - %s %s", lo, hi, channel_unit[ch]);
-        LCD_DrawString(18, y + 20, GRAY, BLACK, line, 12, 0);
+        LCD_DrawString(18, y + 34, GRAY, BLACK, line, 12, 0);
+        LCD_DrawString(18, y + 20, CYAN, BLACK, "avg of last 5: --", 12, 0);
     }
 
     banner_valid = false;
     draw_hint("A: setup    B: ranges");
 }
 
-void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT]) {
+void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT],
+                       const avg_t avg[CH_COUNT]) {
     char line[40], v[12];
 
     // readings, padded so old digits get overwritten
@@ -100,6 +110,16 @@ void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT]) 
             snprintf(line, sizeof line, "%7s %-2s  %-4s", "---", "", "ERR");
         }
         LCD_DrawString(58, y, status_color(st[ch]), BLACK, line, 16, 0);
+
+        // average of the last AVG_WINDOW readings, with how many it has so far
+        if (avg[ch].count > 0) {
+            fmtv(v, sizeof v, ch, avg_value(&avg[ch]));
+            snprintf(line, sizeof line, "avg of last %d: %s %s (%d/%d)      ",
+                     AVG_WINDOW, v, channel_unit[ch], avg[ch].count, AVG_WINDOW);
+        } else {
+            snprintf(line, sizeof line, "avg of last %d: --              ", AVG_WINDOW);
+        }
+        LCD_DrawString(18, y + 20, CYAN, BLACK, line, 12, 0);
     }
 
     // banner only redraws when a status changes (no flicker)
@@ -118,8 +138,18 @@ void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT]) 
         if (st[ch] == SENSOR_LOW)   any_lo = true;
         if (st[ch] == SENSOR_ERROR) any_err = true;
     }
-    uint16_t bg = any_hi ? RED : any_lo ? YELLOW : any_err ? MAGENTA : DARKGREEN;
-    uint16_t fg = (bg == YELLOW) ? BLACK : WHITE;
+    uint16_t bg = DARKGREEN;
+    if (any_hi) {
+        bg = RED;
+    } else if (any_lo) {
+        bg = YELLOW;
+    } else if (any_err) {
+        bg = MAGENTA;
+    }
+    uint16_t fg = WHITE;
+    if (bg == YELLOW) {
+        fg = BLACK;     // white text is hard to read on yellow
+    }
 
     LCD_DrawFillRectangle(0, ROW_BANNER, SCR_W - 1, ROW_BANNER + BANNER_H, bg);
 
@@ -190,7 +220,11 @@ void ui_draw_setup(int step, int total, channel_t ch, bool is_high, float def) {
 
     LCD_DrawString(10, ROW_S_NOW, GRAY, BLACK, "Now:   ...", 16, 0);
 
-    snprintf(line, sizeof line, "Enter %s limit (%s):", is_high ? "HIGH" : "LOW", channel_unit[ch]);
+    if (is_high) {
+        snprintf(line, sizeof line, "Enter HIGH limit (%s):", channel_unit[ch]);
+    } else {
+        snprintf(line, sizeof line, "Enter LOW limit (%s):", channel_unit[ch]);
+    }
     LCD_DrawString(10, ROW_S_PROMPT, YELLOW, BLACK, line, 16, 0);
 
     LCD_DrawRectangle(8, ROW_INPUT, SCR_W - 9, ROW_INPUT + INPUT_H, WHITE);
@@ -228,4 +262,9 @@ void ui_setup_message(const char *msg, uint16_t color) {
     if (msg) {
         LCD_DrawString(10, ROW_S_MSG, color, BLACK, msg, 16, 0);
     }
+}
+
+void ui_show_sd(const char *text, uint16_t color) {
+    LCD_DrawFillRectangle(0, ROW_SD, SCR_W - 1, ROW_SD + 14, BLACK);
+    LCD_DrawString(4, ROW_SD, color, BLACK, text, 12, 0);
 }

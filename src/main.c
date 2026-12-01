@@ -1,3 +1,16 @@
+// main.c - ECE 362 final project: environment monitor
+//
+// Reads temperature + humidity (SHT40) and light (BH1750) once a second,
+// compares them to ranges the user types in on the keypad, shows everything
+// on the TFT, breathes the LED strip green / red / yellow, and logs to the SD card.
+//
+// Pico SDK reference (I2C, SPI, PIO, timers, GPIO):
+//   https://www.raspberrypi.com/documentation/pico-sdk/
+// RP2350 datasheet (pin functions):
+//   https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf
+// Course labs this builds on:
+//   https://github.com/ece362-purdue/proton-labs
+//
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +25,7 @@
 #include "display/lcd.h"
 #include "led/ws2812.h"
 #include "input/keypad.h"
+#include "storage/sd_logger.h"
 
 // ---------------------------------------------------------------------------
 // After reset: 6 setup screens -> Temp low, Temp high, RH low, RH high,
@@ -35,6 +49,8 @@ static sensor_status_t status[CH_COUNT] = { SENSOR_IDLE, SENSOR_IDLE, SENSOR_IDL
 static app_mode_t mode;
 static page_t page;
 
+static avg_t avg[CH_COUNT];             // last AVG_WINDOW readings per channel (monitor mode only)
+
 // ---------------- setup state ----------------
 
 #define SETUP_FIELDS (CH_COUNT * 2)     // low + high for each channel
@@ -47,9 +63,13 @@ static int  input_len;
 static inline channel_t field_ch(int f) { return (channel_t)(f / 2); }
 static inline bool field_is_high(int f) { return (f % 2) == 1; }
 
+// pointer to the number this setup screen is editing
 static float *field_ptr(settings_t *s, int f) {
     range_t *r = &s->r[field_ch(f)];
-    return field_is_high(f) ? &r->high : &r->low;
+    if (field_is_high(f)) {
+        return &r->high;
+    }
+    return &r->low;
 }
 
 // returns NULL if ok, otherwise a message for the screen
@@ -77,15 +97,22 @@ static void show_field(void) {
     float def = *field_ptr(&edit, field);
     // if the old high is now below the new low, suggest something sane
     if (field_is_high(field) && def <= edit.r[ch].low) {
-        def = suggested_range[ch].high > edit.r[ch].low ? suggested_range[ch].high
-                                                        : edit.r[ch].low + 1.0f;
+        if (suggested_range[ch].high > edit.r[ch].low) {
+            def = suggested_range[ch].high;
+        } else {
+            def = edit.r[ch].low + 1.0f;
+        }
         *field_ptr(&edit, field) = def;
     }
     ui_draw_setup(field + 1, SETUP_FIELDS, ch, field_is_high(field), def);
     ui_setup_live(ch, readings.value[ch], readings.ok[ch]);
 }
 
+static void sd_show_status(void);
+static void sd_flush(void);
+
 static void enter_setup(void) {
+    sd_flush();                         // make sure logged rows are on the card
     mode = MODE_SETUP;
     edit = settings;
     field = 0;
@@ -96,8 +123,12 @@ static void enter_setup(void) {
 static void enter_monitor(void) {
     mode = MODE_MONITOR;
     page = PAGE_READINGS;
-    for (int ch = 0; ch < CH_COUNT; ch++) status[ch] = SENSOR_NORMAL;
+    for (int ch = 0; ch < CH_COUNT; ch++) {
+        status[ch] = SENSOR_NORMAL;
+        avg_reset(&avg[ch]);            // averages start fresh after setup
+    }
     ui_draw_monitor(&settings);
+    sd_show_status();
 }
 
 static void setup_key(char k) {
@@ -114,7 +145,12 @@ static void setup_key(char k) {
     } else if (k == 'C') {
         if (input_len > 0) input[--input_len] = '\0';
     } else if (k == '#') {
-        float v = (input_len > 0) ? strtof(input, NULL) : *field_ptr(&edit, field);
+        float v;
+        if (input_len > 0) {
+            v = strtof(input, NULL);         // what they typed
+        } else {
+            v = *field_ptr(&edit, field);    // nothing typed = keep the value shown
+        }
         const char *err = validate(field, v);
         if (err) {
             ui_setup_message(err, RED);
@@ -178,12 +214,20 @@ static void read_sensors(void) {
         for (int ch = 0; ch < CH_COUNT; ch++) {
             status[ch] = evaluate_channel(ch, readings.value[ch], readings.ok[ch],
                                           &settings.r[ch], status[ch]);
+            if (readings.ok[ch]) {
+                avg_push(&avg[ch], readings.value[ch]);   // only good readings count
+            }
         }
     }
 
-    printf("T=%.2f C  RH=%.2f %%  L=%.0f lx  [%d %d %d]\n",
+    printf("T=%.2f C  RH=%.2f %%  L=%.0f lx  [%d %d %d]",
            readings.value[CH_TEMP], readings.value[CH_RH], readings.value[CH_LIGHT],
            status[CH_TEMP], status[CH_RH], status[CH_LIGHT]);
+    if (mode == MODE_MONITOR) {
+        printf("  avg%d: %.2f C %.2f %% %.0f lx", AVG_WINDOW,
+               avg_value(&avg[CH_TEMP]), avg_value(&avg[CH_RH]), avg_value(&avg[CH_LIGHT]));
+    }
+    printf("\n");
 }
 
 static void monitor_key(char k) {
@@ -196,8 +240,79 @@ static void monitor_key(char k) {
         } else {
             page = PAGE_READINGS;
             ui_draw_monitor(&settings);
-            ui_update_monitor(&readings, status);
+            ui_update_monitor(&readings, status, avg);
+            sd_show_status();
         }
+    }
+}
+
+// ---------------- SD card logging ----------------
+
+static bool sd_ok = false;
+static absolute_time_t sd_retry_at;
+
+static const char *status_str(sensor_status_t s) {
+    switch (s) {
+        case SENSOR_HIGH:  return "HIGH";
+        case SENSOR_LOW:   return "LOW";
+        case SENSOR_ERROR: return "ERR";
+        default:           return "OK";
+    }
+}
+
+static void sd_show_status(void) {
+    if (mode != MODE_MONITOR || page != PAGE_READINGS) return;
+    char line[40];
+    if (sd_ok) {
+        snprintf(line, sizeof line, "SD: logging DATA.CSV (%lu rows)",
+                 (unsigned long)sd_logger_rows());
+        ui_show_sd(line, GREEN);
+    } else {
+        ui_show_sd("SD: no card (retrying)", GRAY);
+    }
+}
+
+static void sd_try_init(void) {
+    sd_ok = sd_logger_init();
+    sd_retry_at = make_timeout_time_ms(SD_RETRY_MS);
+}
+
+static void sd_fail(const char *what) {
+    printf("sd: %s failed, will retry\n", what);
+    sd_logger_close();
+    sd_ok = false;
+    sd_retry_at = make_timeout_time_ms(SD_RETRY_MS);
+}
+
+static void sd_flush(void) {
+    if (sd_ok && !sd_logger_sync()) sd_fail("sync");
+}
+
+// one CSV row per sensor read while in monitor mode
+static void sd_log_reading(void) {
+    if (!sd_ok) {
+        if (absolute_time_diff_us(get_absolute_time(), sd_retry_at) > 0) return;
+        sd_try_init();
+        if (!sd_ok) return;
+    }
+    sensor_log_record_t rec = {
+        .timestamp_ms    = to_ms_since_boot(get_absolute_time()),
+        .temp            = readings.value[CH_TEMP],
+        .humidity        = readings.value[CH_RH],
+        .light           = readings.value[CH_LIGHT],
+        .avg_temp        = avg_value(&avg[CH_TEMP]),
+        .avg_humidity    = avg_value(&avg[CH_RH]),
+        .avg_light       = avg_value(&avg[CH_LIGHT]),
+        .temp_status     = status_str(status[CH_TEMP]),
+        .humidity_status = status_str(status[CH_RH]),
+        .light_status    = status_str(status[CH_LIGHT]),
+    };
+    if (!sd_logger_log(&rec)) {
+        sd_fail("write");
+        return;
+    }
+    if (sd_logger_rows() % SD_SYNC_EVERY == 0) {
+        sd_flush();
     }
 }
 
@@ -225,12 +340,15 @@ int main(void) {
     sleep_ms(1000);
     printf("environment monitor starting\n");
 
+
     ui_init();
     sht40_init();
     bh1750_ready = (bh1750_init() == BH1750_OK);
     if (!bh1750_ready) printf("bh1750 init failed (check wiring / address)\n");
     if (!ws2812_init(WS2812_PIN)) printf("ws2812 init failed (no free PIO SM?)\n");
     keypad_init();
+    sd_try_init();                      // fine if there's no card, it retries later
+    if (!sd_ok) printf("sd: no card at boot, will retry every %d s\n", SD_RETRY_MS / 1000);
 
     settings_load_defaults(&settings);
     read_sensors();                     // so the first setup screen has a "Now:" value
@@ -252,8 +370,12 @@ int main(void) {
             if (mode == MODE_SETUP) {
                 channel_t ch = field_ch(field);
                 ui_setup_live(ch, readings.value[ch], readings.ok[ch]);
-            } else if (page == PAGE_READINGS) {
-                ui_update_monitor(&readings, status);
+            } else {
+                sd_log_reading();
+                if (page == PAGE_READINGS) {
+                    ui_update_monitor(&readings, status, avg);
+                    sd_show_status();
+                }
             }
         }
 

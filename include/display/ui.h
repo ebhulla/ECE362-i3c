@@ -9,7 +9,11 @@ void ui_init(void);
 
 // ---- monitor page ----
 void ui_draw_monitor(const settings_t *s);
-void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT]);
+// readings + averages of the last AVG_WINDOW readings + alarm banner
+void ui_update_monitor(const readings_t *r, const sensor_status_t st[CH_COUNT],
+                       const avg_t avg[CH_COUNT]);
+// one line at the bottom of the monitor page (SD card status)
+void ui_show_sd(const char *text, uint16_t color);
 
 // ---- ranges page (B in monitor mode) ----
 void ui_draw_thresholds(const settings_t *s);

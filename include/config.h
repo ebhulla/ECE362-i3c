@@ -18,6 +18,11 @@
 #define HYST_LUX             10.0f
 
 #define SENSOR_PERIOD_MS   1000      // how often the sensors get read
+#define AVG_WINDOW            5      // monitor page shows the average of the last N readings
+
+// ---------------- SD card logging ----------------
+#define SD_SYNC_EVERY         5      // flush DATA.CSV to the card every N rows (~5 s)
+#define SD_RETRY_MS       15000      // if the card is missing / fails, try again this often
 
 // ---------------- LED strip ----------------
 #define LED_COUNT            30      // number of LEDs on your strip (all of them breathe)
